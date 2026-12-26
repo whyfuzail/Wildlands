@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>WILDLANDS — Open World Survival</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07120e;color:#fff;font-family:system-ui,Arial}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:linear-gradient(135deg,rgba(8,20,17,.82),rgba(8,20,17,.48));border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(10px);border-radius:14px;padding:10px 13px;box-shadow:0 8px 30px #0005}
+#brand{position:absolute;top:14px;left:14px;font-weight:900;letter-spacing:3px;font-size:13px}
+#stats{position:absolute;top:54px;left:14px;width:190px}
+.stat{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:11px;color:#dce9df}
+.track{height:6px;background:#ffffff24;border-radius:10px;flex:1;overflow:hidden}.fill{height:100%;width:100%;background:#9bd18b;border-radius:10px}
+#mission{position:absolute;top:14px;right:14px;max-width:230px;font-size:12px;line-height:1.5}
+#hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);font-size:12px;text-align:center;white-space:nowrap}
+#center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:auto;width:min(90%,460px)}
+#start{background:linear-gradient(135deg,#b8e4a5,#6eaa75);color:#102016;border:0;border-radius:12px;padding:13px 25px;font-weight:900;letter-spacing:1px;font-size:13px}
+#overlay{position:fixed;inset:0;background:linear-gradient(180deg,#07120edb,#07120e99);display:flex;align-items:center;justify-content:center;z-index:5}
+#overlay h1{font-size:clamp(34px,8vw,66px);letter-spacing:7px;margin:0;text-shadow:0 5px 30px #000}
+#overlay p{color:#d3e1d6;line-height:1.6;font-size:13px}
+#touch{position:fixed;bottom:22px;left:16px;display:none;gap:8px;pointer-events:auto}
+#touch button,#actions button{border:1px solid #ffffff55;background:#10231ccc;color:white;border-radius:14px;width:54px;height:54px;font-size:18px;touch-action:none}
+#actions{position:fixed;bottom:24px;right:16px;display:none;gap:9px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end;max-width:150px}
+#toast{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);font-size:13px;background:#07120ee8;border:1px solid #ffffff33;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .25s}
+#maplabel{position:absolute;bottom:16px;right:16px;font-size:10px;color:#dce9dfaa}
+@media(pointer:coarse){#touch,#actions{display:flex}}
+@media(max-width:700px){#touch,#actions{display:flex}#stats{width:160px}#mission{max-width:155px;font-size:10px}#hint{bottom:92px;font-size:10px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="brand" class="panel">WILDLANDS <span style="color:#a8d99a">/ SURVIVAL</span></div>
+ <div id="stats" class="panel">
+  <div class="stat">HEALTH <div class="track"><div id="health" class="fill"></div></div></div>
+  <div class="stat">HUNGER <div class="track"><div id="hunger" class="fill"></div></div></div>
+  <div class="stat">THIRST <div class="track"><div id="thirst" class="fill"></div></div></div>
+  <div class="stat">STAMINA <div class="track"><div id="stamina" class="fill"></div></div></div>
+ </div>
+ <div id="mission" class="panel"><b style="letter-spacing:1px">FIRST DAY</b><br>Find supplies in the wilderness.<br><span id="objective">Collect 3 supply crates (0/3)</span></div>
+ <div id="hint" class="panel">WASD to move · Mouse to look · E to collect · Shift to sprint</div>
+ <div id="toast"></div><div id="maplabel">NORTH RIDGE · 08:20 AM</div>
+</div>
+<div id="overlay"><div id="center">
+ <div style="color:#a8d99a;font-size:11px;letter-spacing:4px;font-weight:800">A SURVIVAL EXPERIENCE</div>
+ <h1>WILDLANDS</h1>
+ <p>Explore a living wilderness, search abandoned structures and gather supplies.<br>Find 3 supply crates to complete your first objective.</p>
+ <button id="start">ENTER THE WILDERNESS</button>
+ <p style="font-size:10px;color:#aabbb0">Desktop: WASD + mouse · Mobile: on-screen controls</p>
+</div></div>
+<div id="touch">
+ <button data-key="w">▲</button><div style="display:flex;flex-direction:column;gap:5px"><button data-key="a">◀</button><button data-key="s">▼</button></div><button data-key="d">▶</button>
+</div>
+<div id="actions"><button id="collect">E<br><small style="font-size:8px">PICKUP</small></button><button id="sprint">⚡<br><small style="font-size:8px">RUN</small></button></div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+const mount=document.getElementById('game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9bb9b4); scene.fog=new THREE.FogExp2(0x9bb9b4,.008);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,700);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,1.8)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05; mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xcde4e7,0x34452b,2.0));
+const sun=new THREE.DirectionalLight(0xffe2b4,2.4); sun.position.set(-80,120,55); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-100;sun.shadow.camera.right=100;sun.shadow.camera.top=100;sun.shadow.camera.bottom=-100;scene.add(sun);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(650,650),mat(0x526b43));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+// terrain patches
+for(let i=0;i<180;i++){let x=(Math.random()-.5)*600,z=(Math.random()-.5)*600;let m=new THREE.Mesh(new THREE.CircleGeometry(2+Math.random()*8,9),mat([0x60794a,0x465f3c,0x718253][i%3]));m.rotation.x=-Math.PI/2;m.position.set(x,.012,z);m.receiveShadow=true;scene.add(m)}
+// distant hills
+for(let i=0;i<22;i++){let a=i/22*Math.PI*2,r=235+Math.random()*35;let h=24+Math.random()*48;let m=new THREE.Mesh(new THREE.ConeGeometry(28+Math.random()*24,h,7),mat(0x586d65));m.position.set(Math.cos(a)*r,h/2-3,Math.sin(a)*r);m.rotation.y=Math.random()*3;m.receiveShadow=true;scene.add(m)}
+// forest
+const trunkMat=mat(0x49382b),leafMats=[mat(0x294c32),mat(0x355c38),mat(0x3d6840)];
+for(let i=0;i<240;i++){let x=(Math.random()-.5)*560,z=(Math.random()-.5)*560;if(Math.hypot(x,z)<24)continue;let h=4+Math.random()*5;let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.32,h,7),trunkMat);trunk.position.set(x,h/2,z);trunk.castShadow=true;scene.add(trunk);let crown=new THREE.Mesh(new THREE.ConeGeometry(1.8+Math.random()*1.1,5+Math.random()*3,7),leafMats[i%3]);crown.position.set(x,h+2,z);crown.castShadow=true;scene.add(crown)}
+// buildings
+function building(x,z,w,h,d,color){let b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color,.78));b.position.set(x,h/2,z);b.castShadow=true;b.receiveShadow=true;scene.add(b);let roof=new THREE.Mesh(new THREE.BoxGeometry(w+.3,.35,d+.3),mat(0x3d4540));roof.position.set(x,h+.12,z);scene.add(roof);for(let y=1.5;y<h-1;y+=2.2)for(let xx=-w/2+1;xx<w/2-.4;xx+=2){let win=new THREE.Mesh(new THREE.BoxGeometry(.9,.8,.06),mat(0x9bb6b2,.25));win.position.set(x+xx,y,z-d/2-.04);scene.add(win)}}
+building(12,-18,13,10,11,0x77766b);building(-17,-29,11,7,9,0x8a7862);building(30,18,15,13,13,0x777f7b);building(-35,14,10,8,12,0x77766b);
+// road
+const road=new THREE.Mesh(new THREE.PlaneGeometry(13,500),mat(0x303b39));road.rotation.x=-Math.PI/2;road.position.set(0,.025,0);scene.add(road);
+for(let z=-240;z<250;z+=12){let stripe=new THREE.Mesh(new THREE.PlaneGeometry(.22,5),mat(0xd6d0a5));stripe.rotation.x=-Math.PI/2;stripe.position.set(0,.04,z);scene.add(stripe)}
+// stream
+const water=new THREE.Mesh(new THREE.PlaneGeometry(22,420),new THREE.MeshStandardMaterial({color:0x397d91,roughness:.22,metalness:.1,transparent:true,opacity:.88}));water.rotation.x=-Math.PI/2;water.position.set(75,.05,0);scene.add(water);
+// player
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.95,5,9),mat(0x344a43));body.position.y=1.2;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),mat(0xc99c79));head.position.y=2.08;head.castShadow=true;player.add(head);
+const pack=new THREE.Mesh(new THREE.BoxGeometry(.65,.8,.3),mat(0x65513a));pack.position.set(0,1.35,.48);player.add(pack);
+player.position.set(0,0,8);
+// supply crates
+const crates=[];const crateMat=mat(0x9a7042);
+for(let i=0;i<9;i++){let g=new THREE.Group();let box=new THREE.Mesh(new THREE.BoxGeometry(1.3,.9,1),crateMat);box.position.y=.5;box.castShadow=true;g.add(box);let lid=new THREE.Mesh(new THREE.BoxGeometry(1.34,.12,1.04),mat(0x4d5b42));lid.position.y=1;g.add(lid);let x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;if(Math.hypot(x,z)<18){x+=35;z+=20}g.position.set(x,0,z);scene.add(g);crates.push({g,got:false})}
+// rocks and grass tufts
+for(let i=0;i<120;i++){let x=(Math.random()-.5)*500,z=(Math.random()-.5)*500;let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.5+Math.random()*1.3,0),mat(0x777d70));rock.position.set(x,.4,z);rock.rotation.set(Math.random(),Math.random(),Math.random());rock.castShadow=true;scene.add(rock)}
+const keys={};let yaw=0,pitch=.18,started=false,health=100,hunger=100,thirst=100,stamina=100,collected=0;
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')collect()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+renderer.domElement.addEventListener('click',()=>{if(started&&innerWidth>700)renderer.domElement.requestPointerLock?.()});
+addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0025;pitch=Math.max(-.1,Math.min(.65,pitch+e.movementY*.0018))}});
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+document.getElementById('sprint').addEventListener('pointerdown',()=>keys.shift=true);['pointerup','pointerleave','pointercancel'].forEach(ev=>document.getElementById('sprint').addEventListener(ev,()=>keys.shift=false));
+document.getElementById('collect').onclick=collect;
+function toast(t){let el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.opacity=0,1800)}
+function collect(){let nearest=null,dist=3.8;for(let c of crates){if(c.got)continue;let d=player.position.distanceTo(c.g.position);if(d<dist){dist=d;nearest=c}}if(nearest){nearest.got=true;nearest.g.visible=false;collected++;hunger=Math.min(100,hunger+12);thirst=Math.min(100,thirst+8);document.getElementById('objective').textContent=`Collect 3 supply crates (${collected}/3)`;toast('SUPPLIES COLLECTED  + provisions');if(collected>=3){document.getElementById('mission').innerHTML='<b style="letter-spacing:1px">OBJECTIVE COMPLETE</b><br>You survived your first day. Explore the wilderness.'}}else toast('Move closer to a supply crate')}
+document.getElementById('start').onclick=()=>{started=true;document.getElementById('overlay').style.display='none';toast('Find the supply crates marked by green lights')};
+const clock=new THREE.Clock();let elapsed=0;
+function update(dt){if(!started)return;elapsed+=dt;let forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);let moving=forward||side;let sprint=keys.shift&&stamina>2;let speed=sprint?10:5.5;if(moving){let dir=new THREE.Vector3(side,0,-forward).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);player.position.addScaledVector(dir,speed*dt);player.rotation.y=Math.atan2(dir.x,dir.z)}if(sprint&&moving)stamina=Math.max(0,stamina-24*dt);else stamina=Math.min(100,stamina+15*dt);
+hunger=Math.max(0,hunger-.22*dt);thirst=Math.max(0,thirst-.38*dt);if(hunger<5||thirst<5)health=Math.max(0,health-1.5*dt);
+let target=new THREE.Vector3(player.position.x+Math.sin(yaw)*9,player.position.y+5.2+pitch*3,player.position.z+Math.cos(yaw)*9);camera.position.lerp(target,1-Math.pow(.001,dt));camera.lookAt(player.position.x,1.4,player.position.z);
+sun.position.set(Math.cos(elapsed*.025)*100,95+Math.sin(elapsed*.025)*15,Math.sin(elapsed*.025)*100);sun.intensity=1.7+Math.sin(elapsed*.025)*.5;
+document.getElementById('health').style.width=health+'%';document.getElementById('hunger').style.width=hunger+'%';document.getElementById('thirst').style.width=thirst+'%';document.getElementById('stamina').style.width=stamina+'%';
+document.getElementById('maplabel').textContent=`NORTH RIDGE · ${String(8+Math.floor(elapsed/90)).padStart(2,'0')}:${String(Math.floor(elapsed/1.5)%60).padStart(2,'0')} AM`;
+}
+function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.05);update(dt);renderer.render(scene,camera)}loop();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
